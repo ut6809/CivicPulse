@@ -43,7 +43,6 @@ async def lifespan(_app: FastAPI):
         demo_db = DemoSessionLocal()
         try:
             ensure_demo_evaluator(demo_db)
-            seed_bhilai_demo_data(demo_db)
         finally:
             demo_db.close()
 

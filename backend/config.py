@@ -1,6 +1,7 @@
 """Application configuration loaded from environment variables."""
 
 from functools import lru_cache
+import os
 from pathlib import Path
 from typing import List
 
@@ -101,7 +102,8 @@ class Settings(BaseSettings):
         default=True, alias="ALLOW_OFFLINE_EMBEDDING_FALLBACK"
     )
     use_lightweight_embeddings: bool = Field(
-        default=False, alias="USE_LIGHTWEIGHT_EMBEDDINGS"
+        default_factory=lambda: os.environ.get("RENDER", "").lower() == "true",
+        alias="USE_LIGHTWEIGHT_EMBEDDINGS",
     )
 
     # Candidate correlation weights (S = 0.45 * Semantic + 0.30 * Geo + 0.25 * Temporal)
