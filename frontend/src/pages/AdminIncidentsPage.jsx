@@ -10,7 +10,7 @@ import {
 } from "lucide-react";
 import PaginationControls from "../components/PaginationControls";
 import { SeverityBadge, StatusBadge } from "../components/StatusBadge";
-import { api } from "../services/api";
+import { api, resolveAssetUrl } from "../services/api";
 
 const CATEGORIES = ["ALL", "Road damage", "Drainage", "Waterlogging", "Waste", "Streetlight", "Water supply", "Other"];
 const SEVERITIES = ["ALL", "CRITICAL", "HIGH", "MEDIUM", "LOW"];
@@ -414,7 +414,7 @@ export default function AdminIncidentsPage() {
                       </p>
                       {r.image_path && (
                         <img
-                          src={r.image_path}
+                          src={resolveAssetUrl(r.image_path)}
                           alt={`Evidence uploaded with complaint ${r.tracking_id}`}
                           className="mt-2 max-h-40 rounded-lg border border-slate-300 object-cover"
                         />
