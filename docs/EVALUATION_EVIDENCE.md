@@ -30,7 +30,7 @@ This document maps all six official evaluation criteria and Google services inte
 
 ## 04. Testing
 
-- **Backend (`backend/.venv/bin/python -m pytest backend/tests -v`):** **21 passed** (`test_ml_services.py` + `test_agent_and_api.py`).
+- **Backend (`backend/.venv/bin/python -m pytest backend/tests -v`):** **22 passed** (`test_ml_services.py` + `test_agent_and_api.py`), verified 2026-12-09.
 - **Frontend (`cd frontend && CI=true npm test`):** **8 passed** across `MapPopup.test.jsx` and `App.test.jsx`.
 
 ## 05. Accessibility

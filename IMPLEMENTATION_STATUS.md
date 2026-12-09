@@ -18,14 +18,14 @@
 | SQL Aggregations & Pagination | VERIFIED | `COUNT`/`AVG`/`GROUP BY` dashboard & insights, bounded correlation query, paginated admin APIs |
 | 7-Stage Audit & Dispatch Sim | VERIFIED | Full `agent_actions` trail + `plan_history` + approval-gated `SIMULATED_DISPATCH` |
 | Accessibility | VERIFIED | Keyboard coordinate entry, `aria-live` updates, interactive map table, contrast |
-| Lint, Pytest, Vitest & Build | VERIFIED | Ruff clean, ESLint clean, Pytest `21 passed`, Vitest `8 passed`, Vite build clean |
+| Lint, Pytest, Vitest & Build | VERIFIED | Ruff clean, ESLint clean, Pytest `22 passed`, Vitest `8 passed`, Vite build clean |
 | Docs & Demo Walkthrough | VERIFIED | `README.md`, `docs/EVALUATION_EVIDENCE.md` updated to match verified behavior |
 
 ---
 
 ## Tests Executed and Results
 - `backend/.venv/bin/ruff check backend`: **All checks passed**
-- `backend/.venv/bin/python -m pytest backend/tests -v`: **21 passed in 14.42s**
+- `backend/.venv/bin/python -m pytest backend/tests -q`: **22 passed in 14.46s** (verified 2026-12-09)
 - `cd frontend && npm run lint`: **0 errors, 0 warnings**
 - `cd frontend && CI=true npm test`: **8 passed (2 test files) in 1.16s**
 - `cd frontend && npm run build`: **Built cleanly in 1.44s (1603 modules)**

@@ -165,4 +165,5 @@ npm --prefix frontend run build
 
 - Rate limiting (`backend/services/rate_limiter.py`) is in-memory per process; multi-replica deployments should use a shared store such as Redis.
 - SQLite is intended for single-node MVP scale; high-concurrency production workloads should migrate to PostgreSQL.
+- The configured Render free service uses an ephemeral filesystem. Its local SQLite databases and uploaded images can be lost when the service restarts, redeploys, or spins down. The demo sandbox reseeds synthetic records when needed, but user-submitted demo data is temporary.
 - Dispatch is a sandbox simulation, and adaptation is rule-driven replanning rather than online model retraining.

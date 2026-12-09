@@ -1,8 +1,8 @@
 import { useEffect, useState } from "react";
-import { Link } from "react-router-dom";
-import { CheckCircle2, Compass, MapPin, Send, Upload } from "lucide-react";
+import { Compass, MapPin, Send, Upload } from "lucide-react";
+import CoordinateFieldset from "../components/CoordinateFieldset";
 import CivicMap from "../components/Map";
-import { SeverityBadge } from "../components/StatusBadge";
+import ReportConfirmationCard from "../components/ReportConfirmationCard";
 import { api, getStoredAdminUser } from "../services/api";
 
 const DEFAULT_AREAS = [
@@ -72,6 +72,18 @@ export default function ReportPage() {
     }
   };
 
+  const handleLatChange = (value) => {
+    setLatInput(value);
+    const parsed = parseFloat(value);
+    if (Number.isFinite(parsed)) setLatitude(parsed);
+  };
+
+  const handleLngChange = (value) => {
+    setLngInput(value);
+    const parsed = parseFloat(value);
+    if (Number.isFinite(parsed)) setLongitude(parsed);
+  };
+
   const handleApplyManualCoords = () => {
     const parsedLat = parseFloat(latInput);
     const parsedLng = parseFloat(lngInput);
@@ -90,10 +102,6 @@ export default function ReportPage() {
     updateCoordinates(parsedLat, parsedLng, "manual coordinate entry");
   };
 
-  const handleMapPick = (lat, lng) => {
-    updateCoordinates(lat, lng, "map selection");
-  };
-
   const handleSubmit = async (e) => {
     e.preventDefault();
     setError("");
@@ -104,12 +112,9 @@ export default function ReportPage() {
       fd.append("location_label", locationLabel);
       fd.append("latitude", String(latitude));
       fd.append("longitude", String(longitude));
-      if (citizenCategory) {
-        fd.append("citizen_category", citizenCategory);
-      }
-      if (imageFile) {
-        fd.append("image", imageFile);
-      }
+      if (citizenCategory) fd.append("citizen_category", citizenCategory);
+      if (imageFile) fd.append("image", imageFile);
+
       const res = isDemoSession
         ? await api.submitDemoReport(fd)
         : await api.submitReport(fd);
@@ -145,57 +150,7 @@ export default function ReportPage() {
         )}
       </div>
 
-      {result && (
-        <section
-          role="status"
-          aria-live="polite"
-          className="bg-emerald-50 border border-emerald-300 rounded-xl p-6 space-y-3"
-        >
-          <div className="flex items-start gap-3">
-            <CheckCircle2 className="w-6 h-6 text-emerald-700 shrink-0 mt-0.5" aria-hidden="true" />
-            <div className="space-y-1 flex-1">
-              <h2 className="text-lg font-bold text-emerald-950">
-                Complaint Received — Tracking ID:{" "}
-                <span className="font-mono underline break-all">{result.tracking_id}</span>
-              </h2>
-              <p className="text-sm text-emerald-900">{result.message}</p>
-            </div>
-          </div>
-          <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 pt-2 text-sm">
-            <div className="bg-white rounded-lg p-3 border border-emerald-200">
-              <span className="text-xs text-slate-600 block">Predicted Category</span>
-              <strong className="text-slate-900">{result.predicted_category}</strong>
-              <span className="text-xs text-slate-700 block">
-                Confidence: {(result.classification_confidence * 100).toFixed(0)}%
-              </span>
-            </div>
-            <div className="bg-white rounded-lg p-3 border border-emerald-200">
-              <span className="text-xs text-slate-600 block">Linked Incident</span>
-              <strong className="text-slate-900">{result.incident_code}</strong>
-              <span className="text-xs text-slate-700 block">{result.correlation_outcome}</span>
-            </div>
-            <div className="bg-white rounded-lg p-3 border border-emerald-200">
-              <span className="text-xs text-slate-600 block">Recommended Dept</span>
-              <strong className="text-slate-900">{result.department}</strong>
-            </div>
-            <div className="bg-white rounded-lg p-3 border border-emerald-200">
-              <span className="text-xs text-slate-600 block">Priority Score</span>
-              <div className="flex items-center gap-2 mt-0.5">
-                <strong className="text-slate-900">{result.priority_score}/100</strong>
-                <SeverityBadge level={result.severity_level} />
-              </div>
-            </div>
-          </div>
-          <div>
-            <Link
-              to={`/track/${result.tracking_id}`}
-              className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-emerald-700 text-white text-sm font-semibold hover:bg-emerald-800 focus:outline-none focus:ring-2 focus:ring-emerald-700"
-            >
-              View Tracking Status
-            </Link>
-          </div>
-        </section>
-      )}
+      <ReportConfirmationCard result={result} />
 
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
         <form
@@ -282,63 +237,14 @@ export default function ReportPage() {
             />
           </div>
 
-          <fieldset className="border border-slate-200 rounded-lg p-3.5 space-y-3">
-            <legend className="text-xs font-bold text-slate-800 px-1">
-              Keyboard Coordinate Entry (Alternative to Map Click)
-            </legend>
-            <div className="grid grid-cols-2 gap-4">
-              <div>
-                <label htmlFor="latitude" className="block text-xs font-semibold text-slate-800">
-                  Latitude <span className="text-red-700">*</span>
-                </label>
-                <input
-                  id="latitude"
-                  type="number"
-                  step="0.000001"
-                  min={-90}
-                  max={90}
-                  required
-                  value={latInput}
-                  onChange={(e) => {
-                    setLatInput(e.target.value);
-                    const val = parseFloat(e.target.value);
-                    if (Number.isFinite(val)) setLatitude(val);
-                  }}
-                  className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-900 focus:border-blue-600 focus:outline-none focus:ring-2 focus:ring-blue-600"
-                />
-              </div>
-              <div>
-                <label htmlFor="longitude" className="block text-xs font-semibold text-slate-800">
-                  Longitude <span className="text-red-700">*</span>
-                </label>
-                <input
-                  id="longitude"
-                  type="number"
-                  step="0.000001"
-                  min={-180}
-                  max={180}
-                  required
-                  value={lngInput}
-                  onChange={(e) => {
-                    setLngInput(e.target.value);
-                    const val = parseFloat(e.target.value);
-                    if (Number.isFinite(val)) setLongitude(val);
-                  }}
-                  className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-900 focus:border-blue-600 focus:outline-none focus:ring-2 focus:ring-blue-600"
-                />
-              </div>
-            </div>
-            <button
-              type="button"
-              onClick={handleApplyManualCoords}
-              className="px-3 py-1.5 rounded-lg border border-slate-300 bg-slate-50 text-xs font-semibold text-slate-800 hover:bg-slate-100 focus:outline-none focus:ring-2 focus:ring-blue-600"
-            >
-              Apply Coordinates to Map Pin
-            </button>
-            <p className="sr-only" aria-live="polite">
-              {coordAnnouncement}
-            </p>
-          </fieldset>
+          <CoordinateFieldset
+            latInput={latInput}
+            lngInput={lngInput}
+            onLatChange={handleLatChange}
+            onLngChange={handleLngChange}
+            onApply={handleApplyManualCoords}
+            announcement={coordAnnouncement}
+          />
 
           <div>
             <label htmlFor="image_upload" className="block text-sm font-semibold text-slate-800">
@@ -412,7 +318,7 @@ export default function ReportPage() {
             pickerMode
             selectedLat={latitude}
             selectedLng={longitude}
-            onPickLocation={handleMapPick}
+            onPickLocation={(lat, lng) => updateCoordinates(lat, lng, "map selection")}
             heightClass="h-[440px]"
           />
           <p className="text-xs text-slate-700 font-mono">
