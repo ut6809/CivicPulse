@@ -25,6 +25,12 @@ class EmbeddingService:
 
     def _load_model(self) -> None:
         settings = get_settings()
+        if settings.use_lightweight_embeddings:
+            self._model = None
+            self._backend_mode = "offline-ngram-projection-384d"
+            logger.info("Using lightweight 384-d n-gram projection embeddings (USE_LIGHTWEIGHT_EMBEDDINGS=true).")
+            return
+
         try:
             from sentence_transformers import SentenceTransformer
 

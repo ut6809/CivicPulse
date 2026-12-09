@@ -63,6 +63,16 @@ def test_semantic_embeddings_and_similarity():
     assert sim_same > 0.60
 
 
+def test_lightweight_embedding_mode_similarity():
+    from backend.services.similarity_service import EmbeddingService
+
+    v1 = EmbeddingService._fallback_embed("Blocked drain overflowing with sewage near Supela market")
+    v2 = EmbeddingService._fallback_embed("Choked stormwater drain spilling sewage at Supela market")
+    v_diff = EmbeddingService._fallback_embed("Streetlight pole bulb fused near Risali park")
+    assert len(v1) == 384
+    assert EmbeddingService.cosine_similarity(v1, v2) > EmbeddingService.cosine_similarity(v1, v_diff)
+
+
 def test_haversine_distance_and_dbscan_hotspots():
     # Supela to Sector 6 (~2.0 km)
     dist_far = haversine_distance_meters(21.2094, 81.3440, 21.1938, 81.3340)

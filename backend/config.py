@@ -100,6 +100,9 @@ class Settings(BaseSettings):
     allow_offline_embedding_fallback: bool = Field(
         default=True, alias="ALLOW_OFFLINE_EMBEDDING_FALLBACK"
     )
+    use_lightweight_embeddings: bool = Field(
+        default=False, alias="USE_LIGHTWEIGHT_EMBEDDINGS"
+    )
 
     # Candidate correlation weights (S = 0.45 * Semantic + 0.30 * Geo + 0.25 * Temporal)
     weight_semantic: float = 0.45
