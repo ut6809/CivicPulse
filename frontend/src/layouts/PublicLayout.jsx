@@ -5,7 +5,7 @@ export default function PublicLayout() {
   return (
     <div className="min-h-screen flex flex-col bg-slate-50">
       <Navbar />
-      <main id="main-content" className="flex-1">
+      <main id="main-content" tabIndex={-1} className="flex-1 focus:outline-none">
         <Outlet />
       </main>
       <footer className="bg-white border-t border-slate-200 py-5 mt-12">

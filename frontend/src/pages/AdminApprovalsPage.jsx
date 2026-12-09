@@ -134,6 +134,7 @@ export default function AdminApprovalsPage() {
                   <button
                     type="button"
                     disabled={busyId === ap.id}
+                    aria-busy={busyId === ap.id}
                     onClick={() => handleDecision(ap.id, "APPROVED")}
                     className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-emerald-700 text-white text-xs font-semibold hover:bg-emerald-800 disabled:opacity-60 focus:outline-none focus:ring-2 focus:ring-emerald-700"
                   >
@@ -143,6 +144,7 @@ export default function AdminApprovalsPage() {
                   <button
                     type="button"
                     disabled={busyId === ap.id}
+                    aria-busy={busyId === ap.id}
                     onClick={() => handleDecision(ap.id, "REJECTED")}
                     className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-red-700 text-white text-xs font-semibold hover:bg-red-800 disabled:opacity-60 focus:outline-none focus:ring-2 focus:ring-red-700"
                   >

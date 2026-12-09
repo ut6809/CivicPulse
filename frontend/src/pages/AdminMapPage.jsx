@@ -198,15 +198,18 @@ export default function AdminMapPage() {
         </p>
         <div className="overflow-x-auto">
           <table className="min-w-full text-xs text-left border-collapse">
+            <caption className="sr-only">
+              Accessible table of incidents with coordinates and selection controls
+            </caption>
             <thead>
               <tr className="border-b border-slate-200 text-slate-700">
-                <th className="py-2 pr-4">Code</th>
-                <th className="py-2 pr-4">Area</th>
-                <th className="py-2 pr-4">Category</th>
-                <th className="py-2 pr-4">Priority</th>
-                <th className="py-2 pr-4">Status</th>
-                <th className="py-2 pr-4">Coordinates</th>
-                <th className="py-2">Action</th>
+                <th scope="col" className="py-2 pr-4">Code</th>
+                <th scope="col" className="py-2 pr-4">Area</th>
+                <th scope="col" className="py-2 pr-4">Category</th>
+                <th scope="col" className="py-2 pr-4">Priority</th>
+                <th scope="col" className="py-2 pr-4">Status</th>
+                <th scope="col" className="py-2 pr-4">Coordinates</th>
+                <th scope="col" className="py-2">Action</th>
               </tr>
             </thead>
             <tbody>

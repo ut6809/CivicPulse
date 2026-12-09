@@ -90,15 +90,18 @@ export default function AdminDashboardPage() {
           <>
             <div className="overflow-x-auto">
               <table className="min-w-full text-xs text-left border-collapse">
+                <caption className="sr-only">
+                  Recent citizen submissions and their linked municipal incidents
+                </caption>
                 <thead>
                   <tr className="border-b border-slate-200 text-slate-700">
-                    <th className="py-2 pr-3">Tracking ID</th>
-                    <th className="py-2 pr-3">Issue Description</th>
-                    <th className="py-2 pr-3">Category</th>
-                    <th className="py-2 pr-3">Location</th>
-                    <th className="py-2 pr-3">Linked Incident</th>
-                    <th className="py-2 pr-3">Priority</th>
-                    <th className="py-2">Submitted</th>
+                    <th scope="col" className="py-2 pr-3">Tracking ID</th>
+                    <th scope="col" className="py-2 pr-3">Issue Description</th>
+                    <th scope="col" className="py-2 pr-3">Category</th>
+                    <th scope="col" className="py-2 pr-3">Location</th>
+                    <th scope="col" className="py-2 pr-3">Linked Incident</th>
+                    <th scope="col" className="py-2 pr-3">Priority</th>
+                    <th scope="col" className="py-2">Submitted</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100">
@@ -169,7 +172,14 @@ export default function AdminDashboardPage() {
                   <span>{cat}</span>
                   <span>{count}</span>
                 </div>
-                <div className="w-full h-2.5 bg-slate-100 rounded-full overflow-hidden">
+                <div
+                  role="progressbar"
+                  aria-label={`${cat}: ${count} incident(s)`}
+                  aria-valuenow={count}
+                  aria-valuemin={0}
+                  aria-valuemax={maxCatCount}
+                  className="w-full h-2.5 bg-slate-100 rounded-full overflow-hidden"
+                >
                   <div
                     className="h-full bg-blue-700 rounded-full"
                     style={{ width: `${Math.round((count / maxCatCount) * 100)}%` }}

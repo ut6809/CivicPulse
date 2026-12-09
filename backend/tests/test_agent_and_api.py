@@ -1,5 +1,6 @@
 """Integration, auth, demo isolation, production safeguards, privacy, rate limit, and pagination tests."""
 
+from datetime import datetime, timedelta, timezone
 import io
 from pathlib import Path
 import re
@@ -525,3 +526,89 @@ def test_end_to_end_demo_walkthrough_and_simulated_dispatch_gate(client, db_sess
 
     # 5. Live/production DB remained untouched throughout demo walkthrough
     assert db_session.query(Report).count() == 0
+
+
+def test_temporal_window_prevents_stale_merge(db_session):
+    from backend.agent.orchestrator import get_autonomous_agent
+
+    agent = get_autonomous_agent()
+    now = datetime.now(timezone.utc)
+    r1 = agent.process_report(
+        db=db_session,
+        description="Blocked roadside drain overflowing with sewage near Supela Market",
+        location_label="Supela Market, Bhilai",
+        latitude=21.2094,
+        longitude=81.3440,
+        citizen_category="Drainage",
+        submitted_at=now - timedelta(hours=96),
+    )
+    r2 = agent.process_report(
+        db=db_session,
+        description="Blocked roadside drain overflowing with sewage near Supela Market",
+        location_label="Supela Market, Bhilai",
+        latitude=21.2094,
+        longitude=81.3440,
+        citizen_category="Drainage",
+        submitted_at=now,
+    )
+    db_session.commit()
+    assert r2["correlation_outcome"] == "NEW_INCIDENT"
+    assert r2["incident_id"] != r1["incident_id"]
+
+
+def test_admin_reject_approval_and_conflict_on_redecision(client):
+    token = _login_admin(client)
+    headers = {"Authorization": f"Bearer {token}"}
+
+    rep = client.post(
+        "/api/reports",
+        data={
+            "description": "Deep pothole near Civic Centre crossing causing traffic hazard",
+            "location_label": "Civic Centre, Bhilai",
+            "latitude": "21.1865",
+            "longitude": "81.3488",
+        },
+    ).json()
+    inc_id = rep["incident_id"]
+
+    approvals = client.get("/api/admin/approvals?status=PENDING", headers=headers).json()["items"]
+    ap = next(a for a in approvals if a["incident_id"] == inc_id)
+
+    rej = client.post(
+        f"/api/admin/approvals/{ap['id']}/decision",
+        headers=headers,
+        json={"decision": "REJECTED", "notes": "Needs field photo verification first."},
+    )
+    assert rej.status_code == 200
+    assert rej.json()["status"] == "REJECTED"
+
+    detail = client.get(f"/api/admin/incidents/{inc_id}", headers=headers).json()
+    assert detail["status"] == "OPEN"
+    assert all(t["status"] in {"CANCELLED", "READY"} for t in detail["tasks"])
+
+    # Second decision on already-decided approval must return 409 Conflict
+    dup = client.post(
+        f"/api/admin/approvals/{ap['id']}/decision",
+        headers=headers,
+        json={"decision": "APPROVED"},
+    )
+    assert dup.status_code == 409
+
+
+def test_auth_me_invalid_jwt_and_not_found_handlers(client):
+    token = _login_admin(client)
+    me = client.get("/api/auth/me", headers={"Authorization": f"Bearer {token}"})
+    assert me.status_code == 200
+    assert me.json()["role"] == "admin"
+
+    assert client.get("/api/auth/me", headers={"Authorization": "Bearer invalid.jwt.token"}).status_code == 401
+    assert client.get("/api/reports/CP-DOESNOTEXIST").status_code == 404
+    assert client.get("/api/admin/incidents/999999", headers={"Authorization": f"Bearer {token}"}).status_code == 404
+    assert (
+        client.post(
+            "/api/admin/approvals/999999/decision",
+            headers={"Authorization": f"Bearer {token}"},
+            json={"decision": "APPROVED"},
+        ).status_code
+        == 404
+    )

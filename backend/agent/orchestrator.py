@@ -7,30 +7,25 @@ from datetime import datetime, timezone
 import secrets
 from typing import Any, Dict, List, Optional, Tuple
 
-from sqlalchemy import func
 from sqlalchemy.orm import Session
 
+from backend.agent.incident_lifecycle import (
+    consolidate_existing_incident,
+    create_new_incident,
+    create_plan_tasks_and_approval,
+    record_agent_action,
+    supersede_pending_work,
+)
 from backend.agent.response_planner import (
     generate_rule_based_response_plan,
-    validate_response_plan as _validate_response_plan,
+    validate_response_plan,
 )
-
-from backend.models.tables import (
-    AgentAction,
-    Approval,
-    Incident,
-    Relationship,
-    Report,
-    Task,
-    User,
-)
-from backend.services.classification_service import get_classifier, map_department
+from backend.models.tables import AgentAction, Approval, Incident, Report, Task, User
+from backend.services.classification_service import get_classifier
 from backend.services.incident_engine import (
     CorrelationCandidate,
-    build_incident_relationship_graph,
     evaluate_report_correlations,
 )
-from backend.services.priority_engine import calculate_priority
 from backend.services.similarity_service import get_embedding_service
 
 
@@ -40,33 +35,6 @@ DEMO_DISCLAIMER = "SYNTHETIC DEMO DATA — NOT VERIFIED REAL COMPLAINTS"
 def _generate_tracking_id() -> str:
     """Generate a cryptographically random 128-bit tracking identifier."""
     return f"CP-{secrets.token_hex(16).upper()}"
-
-
-def _generate_incident_code(db: Session) -> str:
-    max_id = int(db.query(func.max(Incident.id)).scalar() or 0)
-    seq = max_id + 1
-    code = f"INC-{1000 + seq}"
-    while db.query(Incident.id).filter(Incident.incident_code == code).first() is not None:
-        seq += 1
-        code = f"INC-{1000 + seq}"
-    return code
-
-
-def _derive_area_name(location_label: str) -> str:
-    known_areas = [
-        "Civic Centre",
-        "Sector 6",
-        "Supela",
-        "Power House",
-        "Nehru Nagar",
-        "Risali",
-        "Junwani",
-    ]
-    lower = location_label.lower()
-    for area in known_areas:
-        if area.lower() in lower:
-            return area
-    return location_label.split(",")[0].strip()[:80] or "Bhilai"
 
 
 class AutonomousAgent:
@@ -104,7 +72,8 @@ class AutonomousAgent:
         db.add(report)
         db.flush()
 
-        observe_action = AgentAction(
+        observe_action = record_agent_action(
+            db,
             report_id=report.id,
             phase="OBSERVE",
             action_name="ingest_citizen_report",
@@ -116,7 +85,6 @@ class AutonomousAgent:
                 "is_demo_data": is_demo_data,
             },
         )
-        db.add(observe_action)
         return report, observe_action
 
     def _analyze_report(
@@ -150,7 +118,8 @@ class AutonomousAgent:
         )
         report.correlation_outcome = outcome
 
-        analyze_action = AgentAction(
+        analyze_action = record_agent_action(
+            db,
             report_id=report.id,
             phase="ANALYZE",
             action_name="ml_classify_and_correlate",
@@ -165,143 +134,7 @@ class AutonomousAgent:
                 "rejected_candidates": rejected_diagnostics[:5],
             },
         )
-        db.add(analyze_action)
         return outcome, best_match, analyze_action
-
-    def _consolidate_existing_incident(
-        self,
-        db: Session,
-        report: Report,
-        best_match: CorrelationCandidate,
-    ) -> Tuple[Incident, Dict[str, Any], str]:
-        incident = best_match.incident
-        previous_snapshot = {
-            "plan_version": incident.plan_version,
-            "priority_score": incident.priority_score,
-            "severity_level": incident.severity_level,
-            "report_count": incident.report_count,
-            "response_plan": incident.response_plan,
-            "captured_at": datetime.now(timezone.utc).isoformat(),
-        }
-        report.incident_id = incident.id
-        db.flush()
-
-        rel = Relationship(
-            source_report_id=report.id,
-            target_report_id=best_match.target_report.id,
-            incident_id=incident.id,
-            relationship_type=best_match.relationship_type,
-            combined_score=best_match.combined_score,
-            semantic_score=best_match.semantic_score,
-            geographic_score=best_match.geographic_score,
-            temporal_score=best_match.temporal_score,
-            distance_meters=best_match.distance_meters,
-            time_delta_hours=best_match.time_delta_hours,
-            category_match=best_match.category_match,
-            explanation=best_match.explanation,
-        )
-        db.add(rel)
-        db.flush()
-
-        incident_reports = db.query(Report).filter(Report.incident_id == incident.id).all()
-        incident_rels = (
-            db.query(Relationship).filter(Relationship.incident_id == incident.id).all()
-        )
-        graph_stats = build_incident_relationship_graph(incident_reports, incident_rels)
-
-        incident.centroid_lat = round(
-            sum(r.latitude for r in incident_reports) / len(incident_reports), 6
-        )
-        incident.centroid_lng = round(
-            sum(r.longitude for r in incident_reports) / len(incident_reports), 6
-        )
-        incident.report_count = len(incident_reports)
-
-        avg_conf = sum(r.classification_confidence for r in incident_reports) / len(
-            incident_reports
-        )
-        priority_breakdown = calculate_priority(
-            category=incident.category,
-            descriptions=[r.description for r in incident_reports],
-            location_labels=[r.location_label for r in incident_reports],
-            has_images=[bool(r.image_path) for r in incident_reports],
-            avg_classification_confidence=avg_conf,
-        )
-        priority_breakdown["relationship_graph"] = graph_stats
-
-        incident.priority_score = priority_breakdown["total_score"]
-        incident.severity_level = priority_breakdown["severity_level"]
-        incident.priority_breakdown = priority_breakdown
-        incident.updated_at = datetime.now(timezone.utc)
-        incident.summary = (
-            f"Consolidated {incident.category} incident in {incident.area_name} across "
-            f"{incident.report_count} citizen report(s). Latest report: {report.description[:140]}"
-        )
-        incident.decision_explanation = (
-            f"{best_match.explanation} NetworkX graph: {graph_stats['node_count']} nodes, "
-            f"{graph_stats['edge_count']} edges. Priority recalculated to {incident.priority_score}/100 ({incident.severity_level})."
-        )
-        reason_summary = (
-            f"Consolidated {report.tracking_id} into {incident.incident_code} via {best_match.relationship_type} "
-            f"(S={best_match.combined_score:.2f}); priority updated {previous_snapshot['priority_score']} -> {incident.priority_score}."
-        )
-        return incident, previous_snapshot, reason_summary
-
-    def _create_new_incident(
-        self,
-        db: Session,
-        report: Report,
-        is_demo_data: bool,
-    ) -> Tuple[Incident, str]:
-        area_name = _derive_area_name(report.location_label)
-        department = map_department(report.predicted_category)
-        priority_breakdown = calculate_priority(
-            category=report.predicted_category,
-            descriptions=[report.description],
-            location_labels=[report.location_label],
-            has_images=[bool(report.image_path)],
-            avg_classification_confidence=report.classification_confidence,
-        )
-        priority_breakdown["relationship_graph"] = {
-            "node_count": 1,
-            "edge_count": 0,
-            "connected_components": 1,
-            "average_edge_score": 1.0,
-            "hub_report_id": report.id,
-        }
-
-        incident = Incident(
-            incident_code=_generate_incident_code(db),
-            title=f"{report.predicted_category} — {area_name}",
-            summary=report.description[:280],
-            category=report.predicted_category,
-            department=department,
-            status="PENDING_APPROVAL",
-            severity_level=priority_breakdown["severity_level"],
-            priority_score=priority_breakdown["total_score"],
-            priority_breakdown=priority_breakdown,
-            decision_explanation=(
-                f"Created new incident from {report.tracking_id}: classified as '{report.predicted_category}' "
-                f"(conf={report.classification_confidence:.2f}), mapped to '{department}', "
-                f"scored {priority_breakdown['total_score']}/100 ({priority_breakdown['severity_level']})."
-            ),
-            centroid_lat=report.latitude,
-            centroid_lng=report.longitude,
-            area_name=area_name,
-            report_count=1,
-            plan_version=1,
-            response_plan={},
-            plan_history=[],
-            is_demo_data=is_demo_data,
-        )
-        db.add(incident)
-        db.flush()
-        report.incident_id = incident.id
-        reason_summary = (
-            f"Created new incident {incident.incident_code} in {area_name}; "
-            f"assigned to {department} with priority {incident.priority_score}/100 ({incident.severity_level})."
-        )
-        return incident, reason_summary
 
     def _plan_validate_and_act(
         self,
@@ -311,7 +144,6 @@ class AutonomousAgent:
         is_adaptation: bool,
         previous_snapshot: Optional[Dict[str, Any]],
     ) -> None:
-        next_version = (incident.plan_version + 1) if is_adaptation else 1
         should_replan = (not is_adaptation) or (
             previous_snapshot is not None
             and (
@@ -326,7 +158,7 @@ class AutonomousAgent:
                 history = list(incident.plan_history or [])
                 history.append(previous_snapshot)
                 incident.plan_history = history
-                incident.plan_version = next_version
+                incident.plan_version = incident.plan_version + 1
 
             plan = generate_rule_based_response_plan(
                 category=incident.category,
@@ -341,122 +173,68 @@ class AutonomousAgent:
         else:
             plan = incident.response_plan
 
-        db.add(
-            AgentAction(
-                incident_id=incident.id,
-                report_id=report.id,
-                phase="PLAN",
-                action_name="generate_response_plan",
-                summary=f"Generated rule-based response plan v{incident.plan_version} for {incident.department}.",
-                payload={"plan_version": incident.plan_version, "sla_hours": plan["target_sla_hours"]},
-            )
+        record_agent_action(
+            db,
+            incident_id=incident.id,
+            report_id=report.id,
+            phase="PLAN",
+            action_name="generate_response_plan",
+            summary=f"Generated rule-based response plan v{incident.plan_version} for {incident.department}.",
+            payload={"plan_version": incident.plan_version, "sla_hours": plan["target_sla_hours"]},
         )
 
-        validation = _validate_response_plan(plan, incident.centroid_lat, incident.centroid_lng)
-        db.add(
-            AgentAction(
-                incident_id=incident.id,
-                report_id=report.id,
-                phase="VALIDATE",
-                action_name="validate_proposed_actions",
-                summary=f"Plan v{incident.plan_version} validation {'PASSED' if validation['passed'] else 'FAILED'}.",
-                payload=validation,
-            )
+        validation = validate_response_plan(plan, incident.centroid_lat, incident.centroid_lng)
+        record_agent_action(
+            db,
+            incident_id=incident.id,
+            report_id=report.id,
+            phase="VALIDATE",
+            action_name="validate_proposed_actions",
+            summary=f"Plan v{incident.plan_version} validation {'PASSED' if validation['passed'] else 'FAILED'}.",
+            payload=validation,
         )
 
         if should_replan:
             if is_adaptation:
-                stale_approvals = (
-                    db.query(Approval)
-                    .filter(Approval.incident_id == incident.id, Approval.status == "PENDING")
-                    .all()
-                )
-                for ap in stale_approvals:
-                    ap.status = "SUPERSEDED"
-                    ap.reviewer_notes = f"Superseded by adaptive replan v{incident.plan_version}."
-
-                stale_tasks = (
-                    db.query(Task)
-                    .filter(Task.incident_id == incident.id, Task.status == "PROPOSED")
-                    .all()
-                )
-                for task in stale_tasks:
-                    task.status = "CANCELLED"
-
-            created_tasks = []
-            for step in plan["actions"]:
-                db.add(
-                    Task(
-                        incident_id=incident.id,
-                        title=step["title"],
-                        description=step["detail"],
-                        assigned_department=incident.department,
-                        status="PROPOSED" if step["requires_approval"] else "READY",
-                        requires_approval=bool(step["requires_approval"]),
-                        plan_version=incident.plan_version,
-                    )
-                )
-                created_tasks.append(step["title"])
-
-            db.add(
-                Approval(
-                    incident_id=incident.id,
-                    plan_version=incident.plan_version,
-                    proposed_action=(
-                        f"Authorize {incident.department} response plan v{incident.plan_version} "
-                        f"for {incident.incident_code} ({incident.area_name})"
-                    ),
-                    action_details={
-                        "department": incident.department,
-                        "target_sla_hours": plan["target_sla_hours"],
-                        "steps": [s["title"] for s in plan["actions"] if s["requires_approval"]],
-                        "priority_score": incident.priority_score,
-                    },
-                    risk_level=incident.severity_level,
-                    status="PENDING",
-                )
-            )
-            incident.status = "PENDING_APPROVAL"
-
-            db.add(
-                AgentAction(
-                    incident_id=incident.id,
-                    report_id=report.id,
-                    phase="ACT",
-                    action_name="create_tasks_and_approval_request",
-                    summary=f"Created {len(created_tasks)} internal task(s) and queued admin approval for plan v{incident.plan_version}.",
-                    payload={"tasks": created_tasks, "plan_version": incident.plan_version},
-                )
+                supersede_pending_work(db, incident)
+            created_tasks = create_plan_tasks_and_approval(db, incident, plan)
+            record_agent_action(
+                db,
+                incident_id=incident.id,
+                report_id=report.id,
+                phase="ACT",
+                action_name="create_tasks_and_approval_request",
+                summary=f"Created {len(created_tasks)} internal task(s) and queued admin approval for plan v{incident.plan_version}.",
+                payload={"tasks": created_tasks, "plan_version": incident.plan_version},
             )
 
         if is_adaptation and previous_snapshot is not None:
-            db.add(
-                AgentAction(
-                    incident_id=incident.id,
-                    report_id=report.id,
-                    phase="ADAPT",
-                    action_name="reassess_and_replan_incident",
-                    summary=(
-                        f"Adaptive reassessment triggered by {report.tracking_id}: report count "
-                        f"{previous_snapshot['report_count']} -> {incident.report_count}, "
-                        f"priority {previous_snapshot['priority_score']} ({previous_snapshot['severity_level']}) "
-                        f"-> {incident.priority_score} ({incident.severity_level}), plan v{incident.plan_version}."
-                    ),
-                    payload={
-                        "previous": {
-                            "priority_score": previous_snapshot["priority_score"],
-                            "severity_level": previous_snapshot["severity_level"],
-                            "report_count": previous_snapshot["report_count"],
-                            "plan_version": previous_snapshot["plan_version"],
-                        },
-                        "updated": {
-                            "priority_score": incident.priority_score,
-                            "severity_level": incident.severity_level,
-                            "report_count": incident.report_count,
-                            "plan_version": incident.plan_version,
-                        },
+            record_agent_action(
+                db,
+                incident_id=incident.id,
+                report_id=report.id,
+                phase="ADAPT",
+                action_name="reassess_and_replan_incident",
+                summary=(
+                    f"Adaptive reassessment triggered by {report.tracking_id}: report count "
+                    f"{previous_snapshot['report_count']} -> {incident.report_count}, "
+                    f"priority {previous_snapshot['priority_score']} ({previous_snapshot['severity_level']}) "
+                    f"-> {incident.priority_score} ({incident.severity_level}), plan v{incident.plan_version}."
+                ),
+                payload={
+                    "previous": {
+                        "priority_score": previous_snapshot["priority_score"],
+                        "severity_level": previous_snapshot["severity_level"],
+                        "report_count": previous_snapshot["report_count"],
+                        "plan_version": previous_snapshot["plan_version"],
                     },
-                )
+                    "updated": {
+                        "priority_score": incident.priority_score,
+                        "severity_level": incident.severity_level,
+                        "report_count": incident.report_count,
+                        "plan_version": incident.plan_version,
+                    },
+                },
             )
 
     def process_report(
@@ -482,26 +260,25 @@ class AutonomousAgent:
         previous_snapshot: Optional[Dict[str, Any]] = None
         if outcome in {"DUPLICATE_OF", "RELATED_TO"} and best_match is not None:
             is_adaptation = True
-            incident, previous_snapshot, reason_summary = self._consolidate_existing_incident(
+            incident, previous_snapshot, reason_summary = consolidate_existing_incident(
                 db, report, best_match
             )
         else:
-            incident, reason_summary = self._create_new_incident(db, report, is_demo_data)
+            incident, reason_summary = create_new_incident(db, report, is_demo_data)
 
-        db.add(
-            AgentAction(
-                incident_id=incident.id,
-                report_id=report.id,
-                phase="REASON",
-                action_name="incident_reasoning_and_priority",
-                summary=reason_summary,
-                payload={
-                    "incident_code": incident.incident_code,
-                    "priority_score": incident.priority_score,
-                    "severity_level": incident.severity_level,
-                    "department": incident.department,
-                },
-            )
+        record_agent_action(
+            db,
+            incident_id=incident.id,
+            report_id=report.id,
+            phase="REASON",
+            action_name="incident_reasoning_and_priority",
+            summary=reason_summary,
+            payload={
+                "incident_code": incident.incident_code,
+                "priority_score": incident.priority_score,
+                "severity_level": incident.severity_level,
+                "department": incident.department,
+            },
         )
 
         self._plan_validate_and_act(db, incident, report, is_adaptation, previous_snapshot)
@@ -554,37 +331,36 @@ class AutonomousAgent:
 
         if decision == "APPROVED":
             incident.status = "APPROVED"
-            for t in tasks:
-                if t.status == "PROPOSED":
-                    t.status = "APPROVED"
+            for task in tasks:
+                if task.status == "PROPOSED":
+                    task.status = "APPROVED"
             summary = (
                 f"Admin {reviewer.username} APPROVED plan v{approval.plan_version} for "
                 f"{incident.incident_code}. Internal tasks marked APPROVED for departmental scheduling."
             )
         else:
             incident.status = "OPEN"
-            for t in tasks:
-                if t.status in {"PROPOSED", "READY"}:
-                    t.status = "CANCELLED"
+            for task in tasks:
+                if task.status in {"PROPOSED", "READY"}:
+                    task.status = "CANCELLED"
             summary = (
                 f"Admin {reviewer.username} REJECTED plan v{approval.plan_version} for "
                 f"{incident.incident_code}. Plan revision required."
             )
 
-        db.add(
-            AgentAction(
-                incident_id=incident.id,
-                phase="ACT",
-                action_name="admin_approval_decision",
-                summary=summary,
-                payload={
-                    "approval_id": approval.id,
-                    "decision": decision,
-                    "plan_version": approval.plan_version,
-                    "reviewer": reviewer.username,
-                    "notes": notes,
-                },
-            )
+        record_agent_action(
+            db,
+            incident_id=incident.id,
+            phase="ACT",
+            action_name="admin_approval_decision",
+            summary=summary,
+            payload={
+                "approval_id": approval.id,
+                "decision": decision,
+                "plan_version": approval.plan_version,
+                "reviewer": reviewer.username,
+                "notes": notes,
+            },
         )
         db.flush()
         return approval
@@ -624,20 +400,19 @@ class AutonomousAgent:
             f"(plan v{incident.plan_version}, {len(simulated_titles)} task(s)) triggered by {actor.username}. "
             f"No real municipal workers were dispatched."
         )
-        db.add(
-            AgentAction(
-                incident_id=incident.id,
-                phase="ACT",
-                action_name="simulate_municipal_dispatch",
-                summary=summary,
-                payload={
-                    "simulation_only": True,
-                    "plan_version": incident.plan_version,
-                    "department": incident.department,
-                    "simulated_tasks": simulated_titles,
-                    "triggered_by": actor.username,
-                },
-            )
+        record_agent_action(
+            db,
+            incident_id=incident.id,
+            phase="ACT",
+            action_name="simulate_municipal_dispatch",
+            summary=summary,
+            payload={
+                "simulation_only": True,
+                "plan_version": incident.plan_version,
+                "department": incident.department,
+                "simulated_tasks": simulated_titles,
+                "triggered_by": actor.username,
+            },
         )
         db.flush()
         return {
