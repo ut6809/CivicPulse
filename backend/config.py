@@ -71,7 +71,7 @@ class Settings(BaseSettings):
     jwt_expire_minutes: int = Field(default=480, alias="JWT_EXPIRE_MINUTES")
 
     cors_origins_raw: str = Field(
-        default="http://localhost:5173,http://127.0.0.1:5173",
+        default="http://localhost:5173,http://127.0.0.1:5173,https://civicpulse-frontend-one.vercel.app",
         alias="CORS_ORIGINS",
     )
     trusted_proxies_raw: str = Field(default="", alias="TRUSTED_PROXIES")
@@ -134,7 +134,7 @@ class Settings(BaseSettings):
 
     @property
     def cors_origins(self) -> List[str]:
-        return [o.strip() for o in self.cors_origins_raw.split(",") if o.strip()]
+        return [o.strip().rstrip("/") for o in self.cors_origins_raw.split(",") if o.strip()]
 
     @property
     def trusted_proxies(self) -> List[str]:
