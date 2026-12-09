@@ -76,7 +76,7 @@ describe("CivicPulse Frontend", () => {
     });
 
     render(
-      <MemoryRouter initialEntries={["/"]}>
+      <MemoryRouter future={{ v7_startTransition: true, v7_relativeSplatPath: true }} initialEntries={["/"]}>
         <Routes>
           <Route path="/" element={<HomePage />} />
           <Route path="/admin" element={<AdminLayout />}>
@@ -137,7 +137,7 @@ describe("CivicPulse Frontend", () => {
     });
 
     render(
-      <MemoryRouter>
+      <MemoryRouter future={{ v7_startTransition: true, v7_relativeSplatPath: true }}>
         <ReportPage />
       </MemoryRouter>
     );
@@ -179,7 +179,7 @@ describe("CivicPulse Frontend", () => {
     });
 
     render(
-      <MemoryRouter initialEntries={["/track/CP-ABCDEF0123456789ABCDEF0123456789"]}>
+      <MemoryRouter future={{ v7_startTransition: true, v7_relativeSplatPath: true }} initialEntries={["/track/CP-ABCDEF0123456789ABCDEF0123456789"]}>
         <Routes>
           <Route path="/track/:id" element={<TrackPage />} />
         </Routes>
@@ -282,7 +282,7 @@ describe("CivicPulse Frontend", () => {
     });
 
     render(
-      <MemoryRouter>
+      <MemoryRouter future={{ v7_startTransition: true, v7_relativeSplatPath: true }}>
         <AdminMapPage />
         <AdminIncidentsPage />
       </MemoryRouter>
@@ -305,7 +305,7 @@ describe("CivicPulse Frontend", () => {
 
   it("redirects unauthenticated admin access to /admin/login and keeps login inputs empty", () => {
     render(
-      <MemoryRouter initialEntries={["/admin/dashboard"]}>
+      <MemoryRouter future={{ v7_startTransition: true, v7_relativeSplatPath: true }} initialEntries={["/admin/dashboard"]}>
         <Routes>
           <Route path="/admin/login" element={<AdminLoginPage />} />
           <Route path="/admin" element={<AdminLayout />}>
@@ -386,7 +386,7 @@ describe("CivicPulse Frontend", () => {
     });
 
     render(
-      <MemoryRouter>
+      <MemoryRouter future={{ v7_startTransition: true, v7_relativeSplatPath: true }}>
         <AdminIncidentsPage />
       </MemoryRouter>
     );

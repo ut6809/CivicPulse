@@ -46,7 +46,7 @@ describe("CivicPulse Admin Operations Pages", () => {
     });
 
     render(
-      <MemoryRouter>
+      <MemoryRouter future={{ v7_startTransition: true, v7_relativeSplatPath: true }}>
         <AdminApprovalsPage />
       </MemoryRouter>
     );
@@ -83,7 +83,7 @@ describe("CivicPulse Admin Operations Pages", () => {
     });
 
     render(
-      <MemoryRouter>
+      <MemoryRouter future={{ v7_startTransition: true, v7_relativeSplatPath: true }}>
         <AdminActivityPage />
       </MemoryRouter>
     );
@@ -117,7 +117,7 @@ describe("CivicPulse Admin Operations Pages", () => {
     });
 
     render(
-      <MemoryRouter>
+      <MemoryRouter future={{ v7_startTransition: true, v7_relativeSplatPath: true }}>
         <AdminInsightsPage />
       </MemoryRouter>
     );
