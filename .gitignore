@@ -1,0 +1,32 @@
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+.Python
+.venv/
+venv/
+env/
+.pytest_cache/
+.ruff_cache/
+*.egg-info/
+
+# Environment & Local Data
+.env
+.env.local
+backend/data/*.db*
+backend/data/*.sqlite*
+backend/data/uploads/*
+!backend/data/uploads/.gitkeep
+backend/data/embeddings_cache*
+
+# Node / Frontend
+frontend/node_modules/
+frontend/dist/
+frontend/.vite/
+npm-debug.log*
+
+# OS / Editor
+.DS_Store
+.vscode/
+.idea/
