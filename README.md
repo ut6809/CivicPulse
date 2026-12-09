@@ -23,7 +23,7 @@ Every processed report executes and logs a seven-stage autonomous loop:
 - **Transparent Priority Engine (0–100):** Weighted scoring across Impact (`30%`), Urgency (`25%`), Report Frequency (`20%`), Critical Location (`15%`), and Evidence Quality (`10%`) — allowing single high-impact reports to receive `HIGH`/`CRITICAL` priority.
 - **Human-in-the-Loop Governance & Sandbox Dispatch:** Consequential plans require administrator approval (`/admin/approvals`). Only after approval can operators trigger **Simulate Municipal Dispatch (Sandbox Only)**, which explicitly records simulated execution without claiming real crew dispatch.
 - **Geospatial Intelligence Map (`/admin/map`):** Leaflet + OpenStreetMap with marker clustering, DBSCAN hotspot detection, synchronized selection, and an interactive keyboard-accessible coordinates table.
-- **On-Demand AI Insights (`/admin/insights`):** Optional Google Gemini integration (`x-goog-api-key` header, SQL-aggregated summary, TTL caching) with automatic deterministic local fallback if unconfigured or quota-exhausted.
+- **On-Demand AI Insights (`/admin/insights`):** Google Gemini integration (`x-goog-api-key` header, SQL-aggregated summary, TTL caching) with automatic deterministic local fallback if unconfigured or quota-exhausted.
 
 ---
 
